@@ -81,4 +81,4 @@ A real phone cannot be driven by these scripts: open the server on your computer
 - Opening `/new?step=review` with an empty form crashed; deep links now open at most the Allocation step.
 - A fast double navigation raised an unhandled "Transition was skipped" error.
 - Every script in `scripts/browser-checks/` crashed under the repo's `"type": "module"`; the folder is now CommonJS.
-- Wizard hints beside each share did not update while typing.
+- Wizard hints beside each share did not update while typing
