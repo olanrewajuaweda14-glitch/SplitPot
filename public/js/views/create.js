@@ -7,6 +7,9 @@ import { parseNairaToKobo, parsePercentToBps, splitEvenlyBps, calcFee } from '/s
 
 export const title = 'Create a Split';
 const STEPS = ['Project', 'People', 'Allocation', 'Validation', 'Review', 'Publish'];
+const EXAMPLE_BRIEF = `Hi team, Sample Skincare wants a launch video and product photos. Total fee is 500k.
+Tunde is filming both shoot days and running the project. Ada takes the product photos on day one. Kemi edits everything, the main video plus three short cuts for Instagram. Bisi does makeup for the two models on both days.
+They want to see a rough cut first, then the final video within two weeks. Final must be 1080p, 60 to 90 seconds, with the logo at the end. They get two rounds of changes.`;
 const KEYS = ['project', 'people', 'allocation', 'validation', 'review'];
 
 /** Turn naira amounts into basis points that sum to exactly 10,000 (largest remainder, integers only). */
@@ -22,7 +25,7 @@ export function mount({ main, config, navigate }) {
   const feeBps = config.feeBps ?? 150;
   // Deep links may open Project, People or Allocation only; later steps need entered data.
   const startKey = new URLSearchParams(location.search).get('step');
-  const st = { step: Math.min(2, Math.max(0, KEYS.indexOf(startKey))), mode: 'percent', title: '', client: '', email: '', team: [{ name: current()?.name ?? '', role: '', pct: '', amt: '' }, { name: '', role: '', pct: '', amt: '' }], ms: [{ title: '', amt: '', crit: '' }] };
+  const st = { step: Math.min(2, Math.max(0, KEYS.indexOf(startKey))), mode: 'percent', title: '', client: '', email: '', team: [{ name: current()?.name ?? '', role: '', pct: '', amt: '' }, { name: '', role: '', pct: '', amt: '' }], ms: [{ title: '', amt: '', crit: '' }], brief: '', ai: null };
   const potHost = h('div', { class: 'create__pot', 'data-pot': '' }); const pot = createPot(potHost, { compact: true, label: 'Your pot, drawn from the shares and milestones you enter' });
   const sums = h('div', { class: 'create__sums', 'aria-live': 'polite' }); const panel = h('div', {}); const stepsEl = h('ol', { class: 'steps', 'aria-label': 'Progress' });
   const errBox = h('p', { class: 'err', role: 'alert' });
@@ -73,6 +76,40 @@ export function mount({ main, config, navigate }) {
   let hintUpdaters = [];
   const liveHint = (fn) => { const el = h('p', { class: 'hint', 'aria-live': 'polite' }); const f = () => { el.textContent = fn() ?? ''; }; hintUpdaters.push(f); f(); return el; };
 
+  // ---------- AI draft (only when the server has a key). It fills in this form; people check it and confirm.
+  const typed = () => Boolean(st.title.trim() || st.client.trim() || st.ms.some((m) => m.title.trim() || m.amt.trim() || m.crit.trim()) || st.team.some((t, i) => t.role.trim() || (i > 0 && t.name.trim())));
+  const comma = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+  function applyDraft({ draft, by }) {
+    const me = current()?.name ?? '';
+    st.title = draft.title; st.client = draft.clientName; st.mode = 'percent';
+    st.team = draft.people.map((p, i) => ({ name: p.name || (i === 0 ? me : ''), role: p.role, pct: p.bps ? String(p.bps / 100) : '', amt: '', why: p.reason }));
+    st.ms = draft.milestones.map((m) => ({ title: m.title, amt: m.amountNaira ? comma(m.amountNaira) : '', crit: m.criteria.join('\n') }));
+    st.ai = { by, questions: draft.questions };
+  }
+  function draftBlock() {
+    if (!config.ai?.enabled) return null;
+    const box = h('textarea', { class: 'textarea', id: 'brief', maxlength: config.ai.briefMax, 'aria-describedby': 'briefnote', placeholder: 'Paste the client’s message or your group chat. Who is doing what, and the fee.' });
+    bind(st, 'brief', box, () => {});
+    const err = h('p', { class: 'err', role: 'alert' });
+    const go1 = h('button', { class: `btn ${st.ai ? 'btn--line' : 'btn--amber'}`, type: 'button', 'data-draft': '' }, st.ai ? 'Draft it again' : 'Draft the split');
+    go1.onclick = async () => {
+      err.textContent = '';
+      if (typed() && !(await confirmDialog({ title: 'Replace what is in the form?', body: 'The draft replaces the project, people, shares and milestones you have entered.', confirmLabel: 'Replace with a draft' }))) return;
+      const r = await act(go1, () => api('POST', '/api/ai/draft-split', { brief: st.brief }).catch((e) => { err.textContent = e.message; throw e; }));
+      if (!r) return;
+      applyDraft(r); show(); panel.querySelector('[data-ai-result]')?.focus();
+    };
+    const example = h('button', { class: 'btn btn--ghost btn--sm', type: 'button', 'data-example': '', onclick: () => { st.brief = EXAMPLE_BRIEF; box.value = EXAMPLE_BRIEF; box.focus(); } }, 'Use an example brief');
+    return h('div', { class: 'draft' }, h('h3', { class: 'mini-h' }, h('label', { for: 'brief' }, 'Start from the client’s brief')), box,
+      h('p', { class: 'hint', id: 'briefnote' }, `Sent to ${config.ai.label}, which may keep it and use it to improve its products. Phone numbers, account numbers and emails are removed first. Leave out anything private.`),
+      h('div', { class: 'btnrow' }, go1, example), err, aiResult());
+  }
+  function aiResult() {
+    if (!st.ai) return null;
+    return h('div', { class: 'draft__out', tabindex: '-1', 'data-ai-result': '' }, h('p', {}, h('strong', {}, `${st.ai.by} filled in the form below.`), ' Check every step. Nothing is agreed until each person confirms their own share.'),
+      st.ai.questions.length ? h('div', {}, h('p', {}, h('strong', {}, 'Settle these with your team')), h('ul', { class: 'draft__q' }, ...st.ai.questions.map((q) => h('li', {}, q)))) : null);
+  }
+
   // ---------- step panels
   function msBlock() {
     return h('div', {}, ...st.ms.map((m, i) => h('div', { class: 'rowcard' }, h('div', { class: 'rowcard__n' }, `Milestone ${i + 1}`),
@@ -81,7 +118,7 @@ export function mount({ main, config, navigate }) {
       st.ms.length > 1 ? h('button', { class: 'btn btn--ghost btn--sm', type: 'button', onclick: () => { st.ms.splice(i, 1); show(); refresh(); } }, icon('cross'), `Remove milestone ${i + 1}`) : null)),
       h('div', { class: 'btnrow' }, h('button', { class: 'btn btn--line btn--sm', type: 'button', onclick: () => { st.ms.push({ title: '', amt: '', crit: '' }); show(); refresh(); } }, 'Add a milestone')));
   }
-  const pProject = () => h('div', {}, h('h2', {}, '1. Project details'),
+  const pProject = () => h('div', {}, h('h2', {}, '1. Project details'), draftBlock(),
     field('Project title', 'pt', bind(st, 'title', h('input', { class: 'input', id: 'pt', maxlength: 120, placeholder: 'e.g. Brand shoot for Lagos Fashion Week', autocomplete: 'off' }), () => {})),
     h('div', { class: 'grid2' }, field('Client name', 'pc', bind(st, 'client', h('input', { class: 'input', id: 'pc', maxlength: 80, autocomplete: 'off' }), () => {})), field('Client email (optional)', 'pe', bind(st, 'email', h('input', { class: 'input', id: 'pe', type: 'email', maxlength: 120, autocomplete: 'off' }), () => {}), 'No email is sent in this prototype. You share the client link yourself.')),
     h('h3', { class: 'mini-h' }, 'Milestones and the total'), h('p', { class: 'hint' }, 'The project total is the sum of the milestones.'), msBlock());
@@ -94,7 +131,7 @@ export function mount({ main, config, navigate }) {
     const c = calc(); const tabs = [['percent', 'By percent'], ['amount', 'By amount (₦)']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(st.mode === k), onclick: () => { if (st.mode === k) return; if (k === 'amount') { const cc = calc(); st.team.forEach((x, i) => { if (cc.total && cc.bps[i]) x.amt = String(Math.round((cc.total * cc.bps[i]) / 10000) / 100); }); } else { const cc = calc(); st.team.forEach((x, i) => { if (cc.bps[i]) x.pct = String(cc.bps[i] / 100); }); } st.mode = k; show(); refresh(); } }, t));
     return h('div', {}, h('h2', {}, '3. Allocation'), h('p', { class: 'hint' }, 'Agree this now. Everything must add up before the split can be published.'), h('div', { class: 'modeswitch' }, h('div', { class: 'seg-tabs', role: 'group', 'aria-label': 'Allocate by' }, ...tabs)),
       ...st.team.map((t, i) => h('div', { class: 'rowcard' }, h('div', { class: 'rowcard__n' }, `${t.name.trim() || `Person ${i + 1}`}${t.role.trim() ? `, ${t.role.trim()}` : ''}`),
-        st.mode === 'percent' ? field('Share, in percent', `tp${i}`, bind(t, 'pct', h('input', { class: 'input input--num', id: `tp${i}`, inputmode: 'decimal', placeholder: '25', autocomplete: 'off' })), liveHint(() => { const k = calc(); return k.bps[i] && k.total ? `= ${naira(Math.round((k.total * k.bps[i]) / 10000))} of the project` : null; })) : field('Amount in naira', `ta${i}`, bind(t, 'amt', h('input', { class: 'input input--num', id: `ta${i}`, inputmode: 'decimal', placeholder: '100,000', autocomplete: 'off' })), liveHint(() => { const k = calc(); return k.bps[i] ? `= ${pct(k.bps[i])} of the project` : null; })))),
+        st.mode === 'percent' ? field('Share, in percent', `tp${i}`, bind(t, 'pct', h('input', { class: 'input input--num', id: `tp${i}`, inputmode: 'decimal', placeholder: '25', autocomplete: 'off' })), liveHint(() => { const k = calc(); return k.bps[i] && k.total ? `= ${naira(Math.round((k.total * k.bps[i]) / 10000))} of the project` : null; })) : field('Amount in naira', `ta${i}`, bind(t, 'amt', h('input', { class: 'input input--num', id: `ta${i}`, inputmode: 'decimal', placeholder: '100,000', autocomplete: 'off' })), liveHint(() => { const k = calc(); return k.bps[i] ? `= ${pct(k.bps[i])} of the project` : null; })), t.why ? h('p', { class: 'draft__why' }, h('strong', {}, 'Why the AI suggested this: '), t.why) : null)),
       h('div', { class: 'btnrow' }, h('button', { class: 'btn btn--line btn--sm', type: 'button', onclick: () => { if (st.mode === 'percent') { const v = splitEvenlyBps(st.team.length); st.team.forEach((t, i) => { t.pct = String(v[i] / 100); }); } else { const total = calc().total; const each = Math.floor(total / st.team.length); const rem = total - each * st.team.length; st.team.forEach((t, i) => { t.amt = String((each + (i < rem ? 1 : 0)) / 100); }); } show(); refresh(); } }, 'Split evenly')),
       st.mode === 'amount' ? h('p', { class: 'hint' }, 'Amounts are converted to whole hundredths of a percent, and payouts are always calculated in whole kobo.') : null);
   };
@@ -106,7 +143,7 @@ export function mount({ main, config, navigate }) {
   };
   const pReview = () => {
     const c = calc();
-    return h('div', {}, h('h2', {}, '5. Review'), h('p', { class: 'hint' }, 'This is exactly what gets written to the ledger and sent to each person.'),
+    return h('div', {}, h('h2', {}, '5. Review'), h('p', { class: 'hint' }, 'This is exactly what gets written to the ledger and sent to each person.'), st.ai ? h('p', { class: 'notice' }, `This split started as a draft by ${st.ai.by}. Read it as if someone else wrote it, because the team is agreeing to these words and numbers.`) : null,
       h('div', { class: 'doc' }, h('div', { class: 'doc__body' }, h('h3', { class: 'mini-h' }, st.title), h('p', { class: 'hint' }, `Client: ${st.client}`),
         h('div', { class: 'tbl-scroll' }, h('table', { class: 'tbl tbl--tight' }, h('caption', { class: 'vh' }, 'Agreed split'), h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Person'), h('th', { scope: 'col', class: 'r' }, 'Share'), h('th', { scope: 'col', class: 'r' }, 'Amount'))), h('tbody', {}, ...st.team.map((t, i) => h('tr', {}, h('td', {}, h('strong', {}, t.name), h('div', { class: 'hint' }, t.role)), h('td', { class: 'r' }, pct(c.bps[i])), h('td', { class: 'r num' }, naira(Math.round((c.total * (c.bps[i] ?? 0)) / 10000))))))),),
         h('h3', { class: 'mini-h' }, 'Milestones'), h('ul', { class: 'plain' }, ...st.ms.map((m, i) => h('li', {}, h('strong', {}, `${i + 1}. ${m.title}`), ` ${naira(c.amts[i])}`, h('div', { class: 'hint' }, m.crit.split('\n').map((x) => x.trim()).filter(Boolean).join(' · '))))),

@@ -13,6 +13,7 @@ import { Accounts } from './engine/accounts.js';
 import { own } from './engine/helpers.js';
 import { SplitPotError, ValidationError, NotFoundError, RateLimitError, AuthError, SignatureError } from './shared/errors.js';
 import { DEFAULT_FEE_BPS } from './shared/money.js';
+import { aiConfig, createDrafter, BRIEF_MAX } from './ai/draft.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -34,6 +35,7 @@ export function loadConfig(env = process.env) {
     feeBps: Number(env.FEE_BPS ?? DEFAULT_FEE_BPS),
     trustProxy: env.TRUST_PROXY === '1',
     tickMs: Number(env.TICK_MS ?? 4000),
+    ai: aiConfig(env),
   };
 }
 
@@ -44,7 +46,8 @@ export function createApp(env = process.env, overrides = {}) {
   const engine = new Engine({ store, provider, config: { demoMode: config.demoMode, feeBps: config.feeBps, publicBaseUrl: config.publicBaseUrl }, baseNow: overrides.baseNow });
   const demo = new Demo(engine);
   const accounts = new Accounts({ store, engine, baseNow: overrides.baseNow });
-  const app = { config, store, provider, engine, demo, accounts, port: config.port, server: null, timer: null };
+  const draftSplit = createDrafter(config.ai);
+  const app = { config, store, provider, engine, demo, accounts, draftSplit, port: config.port, server: null, timer: null };
   app.handler = createHandler(app);
   app.listen = (port = config.port) => new Promise((resolve, reject) => {
     app.server = http.createServer(app.handler);
@@ -154,6 +157,7 @@ export function createHandler(app) {
   add('GET', '/api/config', async () => ({
     provider: { name: provider.name, isMock: !!provider.isMock }, demoMode: config.demoMode, feeBps: config.feeBps,
     banks: await engine.listBanks(),
+    ai: config.ai.enabled ? { enabled: true, label: config.ai.label, briefMax: BRIEF_MAX } : { enabled: false },
     labels: { banner: 'Prototype in test mode. No real money moves.', simulated: ['Real-money custody', 'Identity verification', 'Dispute reviewer', 'Client refunds'] },
   }));
 
@@ -162,6 +166,12 @@ export function createHandler(app) {
     limiter.hit(`create:${ip}`, 12, 3_600_000);
     const u = accounts.optional(sessionOf(req));
     return engine.createProject(body, { origin: 'user', ownerUserId: u?.id ?? null });
+  });
+
+  // --- AI draft: suggests values for the Create a Split form. Saves nothing and moves nothing.
+  add('POST', '/api/ai/draft-split', async ({ body, ip }) => {
+    limiter.hit(`ai:${ip}`, 30, 3_600_000);
+    return app.draftSplit(body);
   });
 
   // --- accounts (a convenience layer; project links still work without one)
