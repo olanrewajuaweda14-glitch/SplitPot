@@ -48,7 +48,7 @@ function renderFooter() {
   const f = $('#footer'); f.textContent = '';
   f.append(h('div', { class: 'wrap' },
     h('a', { class: 'brand', href: '/', 'data-link': '' }, staticSvg(MARK), 'SplitPot'),
-    h('small', {}, 'SplitPot is a student-built prototype made for the Access Youth Tech Forge. It runs in test mode. It is not a licensed payment company, it does not hold real funds, and no real money moves. Seeded projects are labelled SYNTHETIC DEMO DATA. The 1.5% fee is an assumption for the prototype, not a quote.'),
+    h('small', {}, 'SplitPot is a student-built prototype. It runs in test mode. It is not a licensed payment company, it does not hold real funds, and no real money moves. Seeded projects are labelled SYNTHETIC DEMO DATA. The 1.5% fee is an assumption for the prototype, not a quote.'),
     h('div', { class: 'foot-links' }, h('a', { href: '/#honesty', 'data-link': '' }, 'What is simulated'), h('a', { href: '/new', 'data-link': '' }, 'Start a Split'), h('a', { href: '/enter', 'data-link': '' }, 'Open a project link'), h('a', { href: current() ? '/dashboard' : '/login', 'data-link': '' }, current() ? 'Dashboard' : 'Log in'), ...(config?.demoMode ? [h('a', { href: '/demo', 'data-link': '' }, 'Judge demo')] : []))));
 }
 
