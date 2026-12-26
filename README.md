@@ -15,6 +15,21 @@ A shared payment pot for Nigerian creative teams. The team agrees the split firs
 Judge Mode is on by default with the simulated provider; open `/demo`. If port 3000 is busy it moves to 3001, 3002 and so on. Use another port with `PORT=5000 node src/server.js` (Mac/Linux) or `set PORT=5000 && node src/server.js` (Windows cmd).
 Run the tests with `npm test`. Judge demo: `/demo` has a nine-step guided walkthrough and a reset button.
 
+## AI draft of a split (optional)
+Paste a client's brief on `/new` and AI suggests milestones, written criteria, roles, shares with a reason for each, and the questions the brief leaves open. People edit every step and each person still confirms their own share.
+
+1. Get a key from https://aistudio.google.com (Gemini is the default). Any service with an OpenAI-style chat completions endpoint also works: set `AI_BASE_URL` and `AI_MODEL`.
+2. Set `AI_API_KEY` in the environment. Never commit it. Without a key the feature is hidden and the rest of the app is unchanged.
+3. Run `AI_API_KEY=... npm run check:ai`. It sends four sample briefs to the real model and reports pass or fail.
+
+What keeps it safe (`src/ai/draft.js`):
+- It cannot create a project, confirm a share, move money or write to the ledger. It only fills in the form.
+- A fee, client or person is kept only if it is written in the brief. Shares that do not add up are left blank and turned into a question.
+- Emails, phone numbers and long account numbers are removed before the brief is sent. On Gemini's free tier Google may use the text to improve its products, and the screen says so.
+- 30 drafts an hour per address and `AI_DAILY_LIMIT` a day (200 by default).
+
+The unit tests use a stand-in model. They do not show how good a real model's suggestions are.
+
 ## What is simulated (labelled in the UI)
 Custody of money, identity/account-name verification, the dispute reviewer, client refunds, bank transfers (mock provider). The 1.5% fee is an assumption, charged on top, not refunded. The 51% figure is one NECLive survey of 377 creatives, not market data.
 
@@ -31,14 +46,14 @@ Custody of money, identity/account-name verification, the dispute reviewer, clie
 Funding only via a signature-verified webhook (HMAC-SHA512 over the raw body) plus a server-side verify of amount and currency; duplicate webhooks counted once; no double release under concurrent approvals; deterministic payout references so a lost response cannot double-pay; frozen milestones never paid; public ledger never exposes tokens or account numbers.
 
 ## Env vars
-`PORT`, `DEMO_MODE`, `PROVIDER=mock|paystack`, `PAYSTACK_SECRET_KEY`, `PUBLIC_BASE_URL` (must be publicly reachable for real webhooks), `DATA_FILE`, `FEE_BPS`, `TEST_RELAX_LIMITS` (tests only, demo mode only).
+`AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL`, `AI_DAILY_LIMIT`, `AI_TIMEOUT_MS`, `TRUST_PROXY=1` (set this behind a host such as Render, or every visitor shares one rate limit), `PORT`, `DEMO_MODE`, `PROVIDER=mock|paystack`, `PAYSTACK_SECRET_KEY`, `PUBLIC_BASE_URL` (must be publicly reachable for real webhooks), `DATA_FILE`, `FEE_BPS`, `TEST_RELAX_LIMITS` (tests only, demo mode only).
 
 ## Accounts and screens
 Sign up, log in, log out, password recovery (no email service, so the reset link is shown on screen and labelled simulated), first-run profile setup, a cross-project dashboard (real numbers, charts, recent transactions, activity), a Create-a-Split wizard (6 steps, percent or amount, live totals), invitation states (invited, viewed, accepted, declined), revise-split with re-confirmation of changed shares, a payout centre (filters, retry, receipts), a cross-project ledger (filter by project, date, type, status; timeline or table; CSV export) and settings (profile, feed filters, a saved payout account shown masked, change password, sign out everywhere).
 Passwords are stored only as salted scrypt hashes. Sessions are HttpOnly SameSite=Strict cookies with a 14-day expiry. Notification switches only choose what shows in the dashboard feed, because no email or SMS is sent; the ledger is never filtered.
 
 ## Run the checks yourself (any browser)
-Unit tests need nothing: `npm test` (114 tests).
+Unit tests need nothing: `npm test` (127 tests).
 Browser checks need Playwright, which is the only dev dependency:
 ```
 npm install
@@ -54,7 +69,7 @@ node scripts/browser-checks/run-all.js --browser=webkit --crawl=dashboard@data,s
 A real phone cannot be driven by these scripts: open the server on your computer's network address from the phone (`HOST` is already 0.0.0.0) and walk the 3-minute demo by hand.
 
 ## Verified (actually run, in Chromium only)
-- `npm test`: 114 unit, integration and HTTP tests pass (91 engine/HTTP plus 23 for accounts: password hashing, sessions, CSRF, rate limits, reset, claims, invitation states, revise, saved account never exposed).
+- `npm test`: 127 unit, integration and HTTP tests pass (91 engine/HTTP, 13 for the AI draft against a stand-in model, plus 23 for accounts: password hashing, sessions, CSRF, rate limits, reset, claims, invitation states, revise, saved account never exposed).
 - `scripts/browser-checks/accounts.js`: sign-up, log-in and recovery validation, session cookie flags, welcome, empty dashboard, the six-step wizard with the ₦500,000 five-person scenario, decline and revise, funding and approval through the UI, dashboard numbers, payout centre, ledger filters and CSV export, settings, logout, mobile layout (iPhone 12) and reduced motion.
 - `forms-and-money.js` (27 checks), `three-minute-demo.js`, `devices-and-reduced-motion.js`: the money flow, the demo, phones and tablets.
 - `click-every-control.js`: opens every screen and state, including the account screens signed in, clicks every visible control on fresh data and reports controls with no effect, console or server errors, broken links and unnamed controls. Result: every screen and state (including all account screens, signed in) with no dead controls, no console or server errors, no broken links and no unnamed controls, after the fixes listed in the changelog below.

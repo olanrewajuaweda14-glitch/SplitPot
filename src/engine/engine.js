@@ -542,7 +542,7 @@ export class Engine {
       if (m.status === 'closed') throw new StateError('DOUBLE_RELEASE', 'This milestone has already been settled. It cannot be released twice.');
       if (isFrozen(m)) throw new StateError('MILESTONE_FROZEN', 'This milestone is frozen by an open dispute. Resolve the dispute first.');
       if (m.status !== 'delivered') throw new StateError('APPROVAL_WITHOUT_DELIVERY', 'The team lead has not submitted this milestone yet, so there is nothing to approve.');
-      this.#log(p, 'milestone.approved', { milestoneId: m.id, by: 'client' }, now);
+      this.#log(p, 'milestone.approved', { milestoneId: m.id, title: m.title, by: 'client' }, now);
       this.#release(p, m, { releaseKobo: m.amountKobo, refundKobo: 0, resolution: 'released', trigger: 'client_approval' }, now);
       return { projectId: p.id };
     });

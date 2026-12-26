@@ -27,6 +27,7 @@ const { config } = app;
 console.log('');
 console.log('  SplitPot: Prototype in test mode. No real money moves.');
 console.log(`  provider   ${config.provider}${config.provider === 'mock' ? ' (simulated)' : ' (UNTESTED against a live account)'}`);
+console.log(`  ai draft   ${config.ai.enabled ? `ON  (${config.ai.label}, ${config.ai.model})` : 'off (set AI_API_KEY to turn it on)'}`);
 if (config.limitsRelaxed) console.log('  WARNING rate limits are OFF (TEST_RELAX_LIMITS). Use only for automated browser tests.');
 console.log(`  judge mode ${config.demoMode ? `ON  -> open http://localhost:${app.port}/demo` : 'off'}`);
 console.log(`  open       http://localhost:${app.port}`);

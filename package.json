@@ -11,6 +11,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test --test-reporter=spec \"tests/**/*.test.js\"",
+    "check:ai": "node scripts/ai-check.js",
     "browsers:install": "npx playwright install chromium firefox webkit",
     "check:browser": "node scripts/browser-checks/run-all.js",
     "check:browser:all": "node scripts/browser-checks/run-all.js --browser=all",

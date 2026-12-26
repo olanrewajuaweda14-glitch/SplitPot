@@ -67,3 +67,9 @@ code { font-family: var(--mono); font-size: .8em; } .hashwrap { word-break: brea
 .delivery a, .mcard a:not(.btn) { display: inline-block; padding-block: 12px; word-break: break-all; }
 .nav__links a { min-height: 44px; display: inline-flex; align-items: center; }
 footer .brand { margin-bottom: 4px; }
+
+/* AI draft: part of the form, so it uses the form's own paper and rules. */
+.draft { border-bottom: 1px solid var(--rule); padding-bottom: 20px; margin-bottom: 24px; } .draft .textarea { min-height: 150px; }
+.draft__out { border-top: 1px solid var(--rule); margin-top: 16px; padding-top: 14px; } .draft__out:focus { outline: none; } .draft__out p { margin: 0 0 8px; }
+.draft__q { margin: 0; padding-left: 1.2em; } .draft__q li { margin-bottom: 4px; }
+.draft__why { margin: 10px 0 0; font-size: .9375rem; color: var(--muted); } .draft__why strong { color: var(--text); font-weight: 600; }
